@@ -29,6 +29,10 @@ import (
 	"syscall"
 	"time"
 
+	// Baza stref w binarce: obraz alpine nie ma /usr/share/zoneinfo, a
+	// harmonogramy liczą terminy w strefie użytkownika.
+	_ "time/tzdata"
+
 	"github.com/joho/godotenv"
 	"github.com/prawo-i-piesc/backend/internal/api"
 	"github.com/prawo-i-piesc/backend/internal/auth"
