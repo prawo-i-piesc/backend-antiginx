@@ -182,3 +182,76 @@ func TestTickRecordsLaunchFailures(t *testing.T) {
 		t.Errorf("last_error = %q, want %s", got, models.ScheduleErrorInvalidTarget)
 	}
 }
+
+// Po przerwie skan nadrabia ostatni przegapiony termin raz, jeśli minął
+// najwyżej okno nadrabiania temu.
+func TestTickCatchesUpARecentMissedTerm(t *testing.T) {
+	db := testDB(t)
+	owner := seedOwner(t, db, true)
+	// Tygodniowy w poniedziałki o 8:00; now to poniedziałek 16.11, termin
+	// sprzed dwóch dni (sobota) mieści się w trzech dniach.
+	weekly := seedSchedule(t, db, owner, now.Add(-48*time.Hour), func(s *models.Schedule) {
+		s.Frequency = models.ScheduleWeekly
+		weekday := int(now.Add(-48 * time.Hour).Weekday())
+		s.Weekday = &weekday
+	})
+
+	l := &launches{}
+	if n := newTestRunner(db, l).Tick(context.Background()); n != 1 {
+		t.Fatalf("Tick launched %d, want 1", n)
+	}
+	got := reload(t, db, weekly.ID)
+	if got.LastError != "" || got.LastRunAt == nil {
+		t.Errorf("last_error = %q, last_run_at = %v; want a run", got.LastError, got.LastRunAt)
+	}
+	if got.NextRunAt == nil || !got.NextRunAt.After(now) {
+		t.Errorf("next_run_at = %v, want a term after now", got.NextRunAt)
+	}
+}
+
+// Termin starszy niż okno nadrabiania przepada z powodem w last_error.
+func TestTickSkipsATermMissedLongAgo(t *testing.T) {
+	db := testDB(t)
+	owner := seedOwner(t, db, true)
+	missed := now.Add(-5 * 24 * time.Hour)
+	weekly := seedSchedule(t, db, owner, missed, func(s *models.Schedule) {
+		s.Frequency = models.ScheduleWeekly
+		weekday := int(missed.Weekday())
+		s.Weekday = &weekday
+	})
+
+	l := &launches{}
+	if n := newTestRunner(db, l).Tick(context.Background()); n != 0 {
+		t.Fatalf("Tick launched %d, want 0", n)
+	}
+	got := reload(t, db, weekly.ID)
+	if got.LastError != models.ScheduleErrorTermMissed {
+		t.Errorf("last_error = %q, want %q", got.LastError, models.ScheduleErrorTermMissed)
+	}
+	if got.LastRunAt != nil {
+		t.Errorf("last_run_at = %v, want none: nothing ran", got.LastRunAt)
+	}
+	if got.NextRunAt == nil || !got.NextRunAt.After(now) {
+		t.Errorf("next_run_at = %v, want a term after now", got.NextRunAt)
+	}
+}
+
+// Codzienny harmonogram po długiej przerwie nadrabia wczorajszy termin raz,
+// a nie po razie za każdy dzień.
+func TestTickCatchesUpADailyScheduleOnce(t *testing.T) {
+	db := testDB(t)
+	owner := seedOwner(t, db, true)
+	daily := seedSchedule(t, db, owner, now.Add(-10*24*time.Hour), nil)
+
+	l := &launches{}
+	r := newTestRunner(db, l)
+	if n := r.Tick(context.Background()); n != 1 {
+		t.Fatalf("Tick launched %d, want 1", n)
+	}
+	if n := r.Tick(context.Background()); n != 0 {
+		t.Fatalf("second Tick launched %d, want 0", n)
+	}
+	if got := reload(t, db, daily.ID); got.LastError != "" {
+		t.Errorf("last_error = %q, want none", got.LastError)
+	}
+}

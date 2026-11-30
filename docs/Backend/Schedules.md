@@ -80,6 +80,7 @@ A field that fails answers `400 VALIDATION_FAILED` with that field in `fields`. 
 | `PRO_REQUIRED` | The account had no Pro plan at the time. |
 | `QUEUE_UNAVAILABLE` | The scan queue did not accept the task; the scan is recorded as `FAILED`. |
 | `INVALID_TARGET` | The target no longer passes validation, e.g. its name now points at a private address. |
+| `TERM_MISSED` | The term passed while the backend was down, longer ago than `SCHEDULE_CATCHUP_WINDOW`, so it was skipped. |
 
 Resuming counts the next term from now: terms missed while paused are not made up.
 
@@ -104,7 +105,9 @@ Resuming counts the next term from now: terms missed while paused are not made u
 
 Every instance checks for due schedules every `SCHEDULER_INTERVAL` (30 seconds by default), up to 50 at a time. For each one it first moves `next_run_at` to the next term, on the condition that it still holds the value it read. Only one instance wins that update, so several replicas never start the same term twice. The winner then checks the plan and publishes the scan like `POST /api/scans` does, without anti-bot detection.
 
-Terms missed while the backend was down are not made up: after downtime a schedule runs once and moves on.
+A term missed while the backend was down is made up once the backend is back, if it passed at most `SCHEDULE_CATCHUP_WINDOW` (72 hours by default) ago. A schedule that missed several terms runs once, not once per term; a term older than the window is skipped with `last_error` set to `TERM_MISSED`, since a scan that late would no longer say anything about that term.
+
+A finished scheduled scan leaves a notification for its owner; see [Notifications](./Notifications.md).
 
 ## 🛡️ Admin
 

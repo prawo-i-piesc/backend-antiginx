@@ -38,6 +38,7 @@ graph TD
 | `internal/stats/`, `internal/handlers/dashboard_handler.go` | Dashboard statistics, the risk score and saved preferences |
 | `internal/monitoring/`, `internal/handlers/system_handler.go` | Admin System view: probes, scan queue, server load from Prometheus |
 | `internal/billing/`, `internal/handlers/billing_handler.go` | Pro plan: Stripe Checkout, customer portal, subscription sync and webhook |
+| `internal/notifications/`, `internal/handlers/notification_handler.go` | Notifications about finished scans |
 | `internal/models/` | Database models and JSON scan result types |
 | `internal/auth/`, `middleware/` | Tokens, sessions, password policies, bearer and origin checks |
 
@@ -49,6 +50,7 @@ graph TD
 - [Billing](./Billing.md) — the Pro plan, Stripe setup and how subscription state is kept current.
 - [Dashboard statistics](./Dashboard.md) — chart and widget data, the risk score and saved preferences.
 - [System status](./System.md) — probes, scan queue and server load from Prometheus for the admin panel.
+- [Notifications](./Notifications.md) — the notification bell: finished scheduled scans and risk increases.
 - [Quick Start](../QuickStart/QuickStart.md) — local, Docker and Compose instructions.
 
 !!! warning "Integration boundary"

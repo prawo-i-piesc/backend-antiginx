@@ -21,6 +21,9 @@ const (
 	ScheduleErrorProRequired      = "PRO_REQUIRED"
 	ScheduleErrorQueueUnavailable = "QUEUE_UNAVAILABLE"
 	ScheduleErrorInvalidTarget    = "INVALID_TARGET"
+	// ScheduleErrorTermMissed: termin minął, gdy backend nie działał, dawniej
+	// niż okno nadrabiania, więc skan nie ruszył.
+	ScheduleErrorTermMissed = "TERM_MISSED"
 )
 
 // Schedule to cykliczny skan konta. Termin to godzina w strefie czasowej

@@ -22,7 +22,7 @@ var quietPaths = []string{"/api/auth/refresh", "/healthz", "/readyz"}
 
 const maxRequestBody = 1 << 20
 
-func NewRouter(scanHandler *handlers.ScanHandler, authHandler *handlers.AuthHandler, adminHandler *handlers.AdminHandler, billingHandler *handlers.BillingHandler, dashboardHandler *handlers.DashboardHandler, systemHandler *handlers.SystemHandler, liveHandler *handlers.LiveHandler, faviconHandler *handlers.FaviconHandler, scheduleHandler *handlers.ScheduleHandler, cfg *config.Config, probes []monitoring.Probe) *gin.Engine {
+func NewRouter(scanHandler *handlers.ScanHandler, authHandler *handlers.AuthHandler, adminHandler *handlers.AdminHandler, billingHandler *handlers.BillingHandler, dashboardHandler *handlers.DashboardHandler, systemHandler *handlers.SystemHandler, liveHandler *handlers.LiveHandler, faviconHandler *handlers.FaviconHandler, scheduleHandler *handlers.ScheduleHandler, notificationHandler *handlers.NotificationHandler, cfg *config.Config, probes []monitoring.Probe) *gin.Engine {
 	httpx.RegisterValidationFieldNames()
 
 	r := gin.New()
@@ -105,6 +105,7 @@ func NewRouter(scanHandler *handlers.ScanHandler, authHandler *handlers.AuthHand
 		protected.GET("/users/stats/tests", dashboardHandler.HandleTests)
 		protected.GET("/users/stats/domains", dashboardHandler.HandleDomains)
 		protected.GET("/users/preferences/:key", dashboardHandler.HandleGetPreference)
+		protected.GET("/users/notifications", notificationHandler.HandleList)
 		protected.GET("/utils/tests", scanHandler.HandleAvailableScans)
 		protected.GET("/schedules", scheduleHandler.HandleList)
 		protected.GET("/schedules/calendar", scheduleHandler.HandleCalendar)
@@ -186,6 +187,12 @@ func NewRouter(scanHandler *handlers.ScanHandler, authHandler *handlers.AuthHand
 	{
 		preferences.PUT("/:key", dashboardHandler.HandlePutPreference)
 		preferences.DELETE("/:key", dashboardHandler.HandleDeletePreference)
+	}
+
+	notifications := r.Group("/api/users/notifications")
+	notifications.Use(middleware.RequireOrigin(cfg.PublicBaseURL), middleware.RequireAuth(cfg.JWTSecret))
+	{
+		notifications.POST("/read", notificationHandler.HandleMarkRead)
 	}
 
 	schedules := r.Group("/api/schedules")

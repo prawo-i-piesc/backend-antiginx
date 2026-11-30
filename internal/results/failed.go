@@ -95,5 +95,6 @@ func (s *Store) MarkFailed(ctx context.Context, ids []uuid.UUID) error {
 		return err
 	}
 	log.Printf("results: daemon nie wykonał %d zadań, %d skanów oznaczono jako FAILED", len(ids), marked)
+	s.ended(ctx, ids)
 	return nil
 }

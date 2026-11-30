@@ -30,6 +30,7 @@ func testDB(t *testing.T) *gorm.DB {
 		&models.Scan{}, &models.PremiumScan{}, &models.ScanResult{},
 		&models.Subscription{}, &models.UserPreference{}, &models.PlanGrant{},
 		&models.Favicon{}, &models.SiteIcon{}, &models.Schedule{},
+		&models.Notification{},
 	); err != nil {
 		t.Fatalf("migracja bazy testowej: %v", err)
 	}

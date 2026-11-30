@@ -87,6 +87,7 @@ nav:
       - Billing: Backend/Billing.md
       - Dashboard Statistics: Backend/Dashboard.md
       - System Status: Backend/System.md
+      - Notifications: Backend/Notifications.md
 
 copyright: "Copyright &copy; 2025 Antiginx Team. All rights reserved."
 
