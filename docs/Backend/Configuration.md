@@ -62,6 +62,16 @@ See [Scheduled scans](./Schedules.md).
 | --- | --- | --- |
 | `SCHEDULER_INTERVAL` | `30s` | How often each instance looks for schedules whose term has come. A scan starts at most this long after its term. |
 | `SCHEDULE_LIMIT` | `10` | Most schedules one Pro account may have. |
+| `SCHEDULE_CATCHUP_WINDOW` | `72h` | How late a schedule still makes up a term it missed while the backend was down. An older term is skipped and recorded as `TERM_MISSED`. |
+
+## ⏳ Stuck scans
+
+See [Scans and results](./Scans.md#-stuck-scans).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `STALE_SCAN_TIMEOUT` | `30m` | How long a scan may stay `PENDING` or `RUNNING`, counted from its start (or from submission when it never started), before it is closed as `FAILED`. |
+| `STALE_SCAN_INTERVAL` | `1m` | How often each instance looks for such scans. |
 
 ## 🖥️ System status
 

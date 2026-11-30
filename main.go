@@ -43,6 +43,7 @@ import (
 	"github.com/prawo-i-piesc/backend/internal/live"
 	"github.com/prawo-i-piesc/backend/internal/models"
 	"github.com/prawo-i-piesc/backend/internal/monitoring"
+	"github.com/prawo-i-piesc/backend/internal/notifications"
 	"github.com/prawo-i-piesc/backend/internal/results"
 	"github.com/prawo-i-piesc/backend/internal/schedules"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -109,7 +110,7 @@ func main() {
 	// wtedy raz oznaczyć, żeby nie liczyły się w statystykach jako zdane testy.
 	noticesMarked := db.Migrator().HasColumn(&models.ScanResult{}, "notice")
 
-	if err := db.AutoMigrate(&models.User{}, &models.PremiumScan{}, &models.Scan{}, &models.ScanResult{}, &models.RecoveryCode{}, &models.Session{}, &models.OAuthAccount{}, &models.WebAuthnCredential{}, &models.EmailVerificationToken{}, &models.PasswordResetToken{}, &models.Subscription{}, &models.UserPreference{}, &models.PlanGrant{}, &models.Favicon{}, &models.SiteIcon{}, &models.Schedule{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.PremiumScan{}, &models.Scan{}, &models.ScanResult{}, &models.RecoveryCode{}, &models.Session{}, &models.OAuthAccount{}, &models.WebAuthnCredential{}, &models.EmailVerificationToken{}, &models.PasswordResetToken{}, &models.Subscription{}, &models.UserPreference{}, &models.PlanGrant{}, &models.Favicon{}, &models.SiteIcon{}, &models.Schedule{}, &models.Notification{}); err != nil {
 		log.Fatalf("Nie udało się wykonać migracji: %v", err)
 	}
 	if !noticesMarked {
@@ -196,13 +197,15 @@ func main() {
 	systemHandler := handlers.NewSystemHandler(db, probes, prometheus, cfg.GrafanaURL)
 
 	scheduleHandler := handlers.NewScheduleHandler(db, scanHandler, cfg.ScheduleLimit)
+	notificationHandler := handlers.NewNotificationHandler(db)
+	notificationHandler.UseIcons(icons)
 
 	liveHub := live.NewHub()
 	liveHandler := handlers.NewLiveHandler(db, liveHub)
 
 	srv := &http.Server{
 		Addr:              ":4000",
-		Handler:           api.NewRouter(scanHandler, authHandler, adminHandler, billingHandler, dashboardHandler, systemHandler, liveHandler, handlers.NewFaviconHandler(db), scheduleHandler, cfg, probes),
+		Handler:           api.NewRouter(scanHandler, authHandler, adminHandler, billingHandler, dashboardHandler, systemHandler, liveHandler, handlers.NewFaviconHandler(db), scheduleHandler, notificationHandler, cfg, probes),
 		MaxHeaderBytes:    64 << 10,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -213,7 +216,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	consumer := results.NewConsumer(conn, results.NewStore(db, live.Publish), cfg.ResultsQueue, cfg.ResultConsumers, cfg.ResultBatchSize)
+	// Ten sam zapis dla wyników, martwych zadań i zamykania zawieszonych
+	// skanów: każdy z nich może zakończyć skan, a koniec skanu tworzy
+	// powiadomienie.
+	resultStore := results.NewStore(db, live.Publish).OnFinished(notifications.Recorder(db))
+	consumer := results.NewConsumer(conn, resultStore, cfg.ResultsQueue, cfg.ResultConsumers, cfg.ResultBatchSize)
 	consumerDone := make(chan struct{})
 	go func() {
 		defer close(consumerDone)
@@ -226,7 +233,7 @@ func main() {
 	}()
 	log.Printf("Odbieram wyniki z %s (%d odbiorców, paczki po %d)", cfg.ResultsQueue, cfg.ResultConsumers, cfg.ResultBatchSize)
 
-	failedTasks := results.NewFailedTasks(conn, results.NewStore(db, live.Publish), results.FailedQueue)
+	failedTasks := results.NewFailedTasks(conn, resultStore, results.FailedQueue)
 	failedDone := make(chan struct{})
 	go func() {
 		defer close(failedDone)
@@ -253,7 +260,13 @@ func main() {
 	schedulerDone := make(chan struct{})
 	go func() {
 		defer close(schedulerDone)
-		schedules.NewRunner(db, scanHandler.LaunchScheduled).Run(ctx, cfg.SchedulerInterval)
+		schedules.NewRunner(db, scanHandler.LaunchScheduled).WithCatchUp(cfg.ScheduleCatchUp).Run(ctx, cfg.SchedulerInterval)
+	}()
+
+	staleDone := make(chan struct{})
+	go func() {
+		defer close(staleDone)
+		results.NewStaleScans(resultStore, cfg.StaleScanTimeout).Run(ctx, cfg.StaleScanInterval)
 	}()
 
 	iconsDone := make(chan struct{})
@@ -287,6 +300,7 @@ func main() {
 	<-billingDone
 	<-iconsDone
 	<-schedulerDone
+	<-staleDone
 }
 
 // declareTopology deklaruje kolejki, z których korzysta daemon. Daemon sam

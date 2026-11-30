@@ -23,16 +23,33 @@ const (
 // transakcję.
 type Notifier func(tx *gorm.DB, ids []uuid.UUID) error
 
+// Finished dostaje, już po zatwierdzeniu zapisu, skany, które właśnie się
+// skończyły. Działa poza transakcją: jej błąd nie cofa wyników.
+type Finished func(ctx context.Context, ids []uuid.UUID)
+
 // Store zapisuje paczkę wiadomości jedną transakcją: wiersze wyników i
 // przejścia statusów skanów albo wchodzą razem, albo wcale.
 type Store struct {
-	db     *gorm.DB
-	notify Notifier
+	db       *gorm.DB
+	notify   Notifier
+	finished Finished
 }
 
 // NewStore tworzy zapis wyników; notify może być nil, gdy nikogo to nie obchodzi.
 func NewStore(db *gorm.DB, notify Notifier) *Store {
 	return &Store{db: db, notify: notify}
+}
+
+// OnFinished ustawia, kogo powiadomić o zakończonych skanach.
+func (s *Store) OnFinished(fn Finished) *Store {
+	s.finished = fn
+	return s
+}
+
+func (s *Store) ended(ctx context.Context, ids []uuid.UUID) {
+	if s.finished != nil && len(ids) > 0 {
+		s.finished(ctx, ids)
+	}
 }
 
 func (s *Store) changed(tx *gorm.DB, ids []uuid.UUID) error {
@@ -43,14 +60,16 @@ func (s *Store) changed(tx *gorm.DB, ids []uuid.UUID) error {
 }
 
 func (s *Store) SaveBatch(ctx context.Context, batch []message) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var finished []uuid.UUID
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		finished = nil
 		known, err := knownScans(tx, batch)
 		if err != nil {
 			return err
 		}
 
 		var rows []models.ScanResult
-		var touched, finished []uuid.UUID
+		var touched []uuid.UUID
 		for _, msg := range batch {
 			if !known[msg.scanID] {
 				log.Printf("results: wynik dla nieznanego skanu %s, pomijam", msg.scanID)
@@ -100,6 +119,11 @@ func (s *Store) SaveBatch(ctx context.Context, batch []message) error {
 		}
 		return s.changed(tx, touched)
 	})
+	if err != nil {
+		return err
+	}
+	s.ended(ctx, finished)
+	return nil
 }
 
 // knownScans zwraca ID skanów z paczki, które istnieją w scans albo

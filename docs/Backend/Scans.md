@@ -251,6 +251,12 @@ Within a batch:
 
 Delivery is at-least-once: a result saved right before the connection dropped can arrive again, and a task the daemon retries sends all its results again. A unique index on (`scan_id`, `test_name`) keeps one row per test, and a result that is already stored is skipped. Messages are spread over several consumers, so the end message can be committed a few milliseconds before the last results of the same scan.
 
+## ⏳ Stuck scans
+
+A scan only becomes `COMPLETED` when the engine's end message arrives. If it never does, because the daemon or the engine crashed or a message was lost, the scan would stay `PENDING` or `RUNNING` for good. Every instance therefore looks every `STALE_SCAN_INTERVAL` (one minute by default) for free and account scans that have been `PENDING` or `RUNNING` longer than `STALE_SCAN_TIMEOUT` (30 minutes by default), counted from `started_at`, or from `created_at` when the scan never started, and closes them as `FAILED` with `completed_at` set. Results that arrived before stay with the scan.
+
+Each scan is closed by a conditional update, so with several replicas only one of them closes it. Closing notifies the live stream like any other change, so an open view sees the final state, and a closed scheduled scan leaves a [notification](./Notifications.md).
+
 ## ⚠️ Errors and limitations
 
 - Every error uses the shared `{"error","code","fields"}` shape. Malformed scan UUIDs produce `400 VALIDATION_FAILED` with `fields.id = "invalid"`; missing scans produce `404 SCAN_NOT_FOUND`; malformed JSON or absent required fields produce `400 VALIDATION_FAILED`.

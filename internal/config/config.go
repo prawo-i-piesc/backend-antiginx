@@ -36,6 +36,17 @@ const DefaultStripeSyncInterval = time.Hour
 const (
 	DefaultSchedulerInterval = 30 * time.Second
 	DefaultScheduleLimit     = 10
+	// DefaultScheduleCatchUp: termin przegapiony, gdy backend nie działał,
+	// skan nadrabia najwyżej tyle po czasie.
+	DefaultScheduleCatchUp = 72 * time.Hour
+)
+
+// Zawieszone skany: po jakim czasie od startu (albo od zlecenia, gdy nie
+// ruszył) skan bez wiadomości końcowej zostaje zamknięty jako FAILED i co ile
+// backend tego szuka.
+const (
+	DefaultStaleScanTimeout  = 30 * time.Minute
+	DefaultStaleScanInterval = time.Minute
 )
 
 // AllowPrivateTargetsEnv ma tę samą nazwę co przełącznik w silniku
@@ -95,6 +106,10 @@ type Config struct {
 
 	SchedulerInterval time.Duration
 	ScheduleLimit     int
+	ScheduleCatchUp   time.Duration
+
+	StaleScanTimeout  time.Duration
+	StaleScanInterval time.Duration
 
 	// Opcjonalne: bez PROMETHEUS_URL widok systemu w panelu admina pokazuje
 	// tylko sondy i kolejkę skanów; GRAFANA_URL dokłada link do dashboardów.
@@ -242,6 +257,15 @@ func Load() (*Config, error) {
 		problems = append(problems, err.Error())
 	}
 	if cfg.ScheduleLimit, err = envPositiveInt("SCHEDULE_LIMIT", DefaultScheduleLimit); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if cfg.ScheduleCatchUp, err = envDuration("SCHEDULE_CATCHUP_WINDOW", DefaultScheduleCatchUp); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if cfg.StaleScanTimeout, err = envDuration("STALE_SCAN_TIMEOUT", DefaultStaleScanTimeout); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if cfg.StaleScanInterval, err = envDuration("STALE_SCAN_INTERVAL", DefaultStaleScanInterval); err != nil {
 		problems = append(problems, err.Error())
 	}
 
